@@ -69,11 +69,16 @@ Acesse `http://localhost:8080` no navegador.
 
 ### Configurar API Key:
 
-Edite o arquivo `script.js` e substitua a chave da API:
+Ao abrir a aplicação pela primeira vez, um prompt solicitará sua chave de API do TMDB.
+A chave é salva automaticamente no navegador (localStorage). Para alterá-la, limpe o localStorage
+ou abra o console do navegador e execute:
 
 ```javascript
-const API_KEY = 'SUA_CHAVE_AQUI';
+localStorage.removeItem('tmdb_api_key');
+location.reload();
 ```
+
+Obtenha uma chave gratuita em [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api).
 
 ---
 

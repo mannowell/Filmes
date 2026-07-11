@@ -4,6 +4,16 @@ let catalogoBackup = JSON.parse(localStorage.getItem('catalogoBackup')) || [];
 let filtroAtivo = null;
 let filtroNota = { min: 0, max: 10 };
 
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initLista();
 });
@@ -68,8 +78,9 @@ function initLista() {
     
     // Carregar view preference
     const viewPref = localStorage.getItem('listaViewPreference') || 'grid';
-    document.querySelector(`.view-btn[data-view="${viewPref}"]`)?.classList.add('active');
-    document.querySelector(`.view-btn[data-view="${viewPref !== 'grid' ? 'grid' : 'list'}"]`)?.classList.remove('active');
+    document.querySelectorAll('.view-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewPref);
+    });
     
     // Inicializar
     exibirListaCompleta();
@@ -94,11 +105,15 @@ function exibirListaCompleta() {
                 <i class="fas fa-film fa-4x" style="color: #4cc9f0; margin-bottom: 20px; opacity: 0.5;"></i>
                 <h3>Sua lista está vazia</h3>
                 <p>Volte ao catálogo para adicionar filmes!</p>
-                <button onclick="window.location.href='index.html'" class="btn-search" style="margin-top: 20px;">
+                <button class="btn-search btn-go-catalog" style="margin-top: 20px;">
                     <i class="fas fa-plus"></i> Adicionar Filmes
                 </button>
             </div>
         `;
+        
+        lista.querySelector('.btn-go-catalog').addEventListener('click', () => {
+            window.location.href = 'index.html';
+        });
         
         // Limpar estatísticas
         document.getElementById('melhorFilme').querySelector('strong').textContent = '-';
@@ -126,9 +141,13 @@ function exibirListaCompleta() {
         );
     }
     
-    filmesFiltrados = filmesFiltrados.filter(filme => 
-        parseFloat(filme.rating) >= filtroNota.min && parseFloat(filme.rating) <= filtroNota.max
-    );
+    filmesFiltrados = filmesFiltrados.filter(filme => {
+        const rating = parseFloat(filme.rating);
+        if (filtroNota.max === 10) {
+            return rating >= filtroNota.min && rating <= filtroNota.max;
+        }
+        return rating >= filtroNota.min && rating < filtroNota.max;
+    });
     
     document.getElementById('contadorFiltrados').textContent = 
         `Exibindo ${filmesFiltrados.length} de ${catalogo.length} filmes`;
@@ -139,11 +158,12 @@ function exibirListaCompleta() {
                 <i class="fas fa-filter fa-4x" style="color: #4cc9f0; margin-bottom: 20px; opacity: 0.5;"></i>
                 <h3>Nenhum filme encontrado</h3>
                 <p>Nenhum filme corresponde aos filtros aplicados.</p>
-                <button onclick="limparFiltros()" class="btn-search" style="margin-top: 20px;">
+                <button class="btn-search btn-clear-filters-empty" style="margin-top: 20px;">
                     <i class="fas fa-times"></i> Limpar Filtros
                 </button>
             </div>
         `;
+        lista.querySelector('.btn-clear-filters-empty').addEventListener('click', limparFiltros);
         return;
     }
     
@@ -158,16 +178,17 @@ function exibirListaCompleta() {
         const notaClasse = getClasseNota(filme.rating);
         const dataAdicao = filme.dataAdicao || 'N/A';
         const isFavorito = filme.favorito ? 'fas fa-star' : 'far fa-star';
+        const catalogoIndex = catalogo.indexOf(filme);
         
         card.innerHTML = `
             <div class="movie-card-inner">
                 <div class="movie-poster-container">
                     <img src="${filme.poster_path ? 'https://image.tmdb.org/t/p/w500' + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                         class="movie-poster" alt="${filme.title}"
+                         class="movie-poster" alt="${escapeHtml(filme.title)}"
                          onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
-                    <div class="movie-rating-badge ${notaClasse}">${nota}</div>
+                    <div class="movie-rating-badge ${notaClasse}">${escapeHtml(nota)}</div>
                     <div class="movie-overlay">
-                        <button class="btn-quick-view" onclick="mostrarDetalhesNaLista(${catalogo.indexOf(filme)})">
+                        <button class="btn-quick-view btn-quick-view-lista" data-index="${catalogoIndex}">
                             <i class="fas fa-eye"></i>
                         </button>
                     </div>
@@ -180,27 +201,27 @@ function exibirListaCompleta() {
                 
                 <div class="movie-info">
                     <div class="movie-header">
-                        <h3 class="movie-title" title="${filme.title}">${filme.title}</h3>
+                        <h3 class="movie-title" title="${escapeHtml(filme.title)}">${escapeHtml(filme.title)}</h3>
                         <div class="movie-meta">
                             <span class="movie-category">
-                                <i class="fas fa-tag"></i> ${categoriaPrincipal}
+                                <i class="fas fa-tag"></i> ${escapeHtml(categoriaPrincipal)}
                             </span>
                             <span class="movie-date">
-                                <i class="fas fa-calendar-plus"></i> ${dataAdicao}
+                                <i class="fas fa-calendar-plus"></i> ${escapeHtml(dataAdicao)}
                             </span>
                         </div>
                     </div>
                     
                     <div class="movie-footer">
                         <div class="movie-actions">
-                            <button class="action-btn edit-btn" onclick="editarNaLista(${catalogo.indexOf(filme)})" title="Editar">
+                            <button class="action-btn edit-btn btn-edit-lista" data-index="${catalogoIndex}" title="Editar">
                                 <i class="fas fa-edit"></i>
                             </button>
-                            <button class="action-btn delete-btn" onclick="excluirNaLista(${catalogo.indexOf(filme)})" title="Remover">
+                            <button class="action-btn delete-btn btn-delete-lista" data-index="${catalogoIndex}" title="Remover">
                                 <i class="fas fa-trash"></i>
                             </button>
-                            <button class="action-btn favorite-btn ${filme.favorito ? 'active' : ''}" 
-                                    onclick="alternarFavoritoNaLista(${catalogo.indexOf(filme)})" title="Favorito">
+                            <button class="action-btn favorite-btn ${filme.favorito ? 'active' : ''} btn-fav-lista" 
+                                    data-index="${catalogoIndex}" title="Favorito">
                                 <i class="${isFavorito}"></i>
                             </button>
                         </div>
@@ -208,6 +229,19 @@ function exibirListaCompleta() {
                 </div>
             </div>
         `;
+        
+        card.querySelector('.btn-quick-view-lista').addEventListener('click', (e) => {
+            mostrarDetalhesNaLista(parseInt(e.currentTarget.dataset.index));
+        });
+        card.querySelector('.btn-edit-lista').addEventListener('click', (e) => {
+            editarNaLista(parseInt(e.currentTarget.dataset.index));
+        });
+        card.querySelector('.btn-delete-lista').addEventListener('click', (e) => {
+            excluirNaLista(parseInt(e.currentTarget.dataset.index));
+        });
+        card.querySelector('.btn-fav-lista').addEventListener('click', (e) => {
+            alternarFavoritoNaLista(parseInt(e.currentTarget.dataset.index));
+        });
         
         lista.appendChild(card);
     });
@@ -252,7 +286,7 @@ function gerarFiltrosCategoria() {
     
     // Botão "Todos"
     const btnTodos = document.createElement('span');
-    btnTodos.className = 'genre-tag active';
+    btnTodos.className = 'genre-tag active btn-todos';
     btnTodos.innerHTML = '<i class="fas fa-layer-group"></i> Todos';
     btnTodos.addEventListener('click', () => {
         filtroAtivo = null;
@@ -332,7 +366,6 @@ function ordenarLista() {
             break;
     }
     
-    localStorage.setItem('catalogo', JSON.stringify(catalogo));
     exibirListaCompleta();
     gerarFiltrosCategoria();
 }
@@ -342,11 +375,10 @@ function limparFiltros() {
     filtroNota = { min: 0, max: 10 };
     
     document.querySelectorAll('.genre-tag').forEach(tag => tag.classList.remove('active'));
-    document.querySelectorAll('.genre-tag').forEach(tag => {
-        if (tag.querySelector('.tag-text')?.textContent === 'Todos') {
-            tag.classList.add('active');
-        }
-    });
+    const btnTodos = document.querySelector('.genre-tag.btn-todos');
+    if (btnTodos) {
+        btnTodos.classList.add('active');
+    }
     
     document.querySelectorAll('.rating-filter-btn').forEach(btn => {
         btn.classList.remove('active');
@@ -360,19 +392,20 @@ function limparFiltros() {
 
 function mostrarDetalhesNaLista(index) {
     const filme = catalogo[index];
+    if (!filme) return;
     const lista = document.getElementById('lista');
     
     lista.innerHTML = `
         <div class="movie-details" style="grid-column: 1 / -1;">
             <div class="movie-details-content">
                 <div class="details-header">
-                    <h2>${filme.title}</h2>
+                    <h2>${escapeHtml(filme.title)}</h2>
                     <div class="details-meta">
                         <span class="movie-rating ${getClasseNota(filme.rating)}">
-                            ${parseFloat(filme.rating).toFixed(1)}
+                            ${escapeHtml(parseFloat(filme.rating).toFixed(1))}
                         </span>
                         <span class="movie-date">
-                            <i class="fas fa-calendar-plus"></i> ${filme.dataAdicao || 'N/A'}
+                            <i class="fas fa-calendar-plus"></i> ${escapeHtml(filme.dataAdicao || 'N/A')}
                         </span>
                     </div>
                 </div>
@@ -380,14 +413,14 @@ function mostrarDetalhesNaLista(index) {
                 <div class="details-body">
                     <div class="details-poster">
                         <img src="${filme.poster_path ? 'https://image.tmdb.org/t/p/w500' + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                             alt="${filme.title}"
+                             alt="${escapeHtml(filme.title)}"
                              onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
                     </div>
                     
                     <div class="details-info">
                         <div class="details-section">
                             <h3><i class="fas fa-align-left"></i> Descrição</h3>
-                            <p class="synopsis">${filme.overview || 'Descrição não disponível.'}</p>
+                            <p class="synopsis">${escapeHtml(filme.overview) || 'Descrição não disponível.'}</p>
                         </div>
                         
                         <div class="details-grid">
@@ -395,43 +428,43 @@ function mostrarDetalhesNaLista(index) {
                                 <i class="fas fa-tags"></i>
                                 <div>
                                     <strong>Categorias</strong>
-                                    <span>${filme.category || 'N/A'}</span>
+                                    <span>${escapeHtml(filme.category) || 'N/A'}</span>
                                 </div>
                             </div>
                             <div class="detail-item">
                                 <i class="fas fa-calendar-alt"></i>
                                 <div>
                                     <strong>Data de Lançamento</strong>
-                                    <span>${filme.release_date || 'N/A'}</span>
+                                    <span>${escapeHtml(filme.release_date) || 'N/A'}</span>
                                 </div>
                             </div>
                             <div class="detail-item">
                                 <i class="fas fa-heart"></i>
                                 <div>
                                     <strong>Status</strong>
-                                    <span>${filme.favorito ? '⭐ Favorito' : 'Normal'}</span>
+                                    <span>${filme.favorito ? 'Favorito' : 'Normal'}</span>
                                 </div>
                             </div>
                         </div>
                         
                         <div class="details-tags">
                             ${filme.category?.split(',').map(cat => 
-                                `<span class="detail-tag">${cat.trim()}</span>`
+                                `<span class="detail-tag">${escapeHtml(cat.trim())}</span>`
                             ).join('') || ''}
                         </div>
                         
                         <div class="details-actions">
-                            <button onclick="editarNaLista(${index})" class="btn-primary">
+                            <button class="btn-primary btn-edit-detail-lista" data-index="${index}">
                                 <i class="fas fa-edit"></i> Editar
                             </button>
-                            <button onclick="excluirNaLista(${index})" class="btn-secondary">
+                            <button class="btn-secondary btn-delete-detail-lista" data-index="${index}">
                                 <i class="fas fa-trash"></i> Remover
                             </button>
-                            <button onclick="alternarFavoritoNaLista(${index})" class="${filme.favorito ? 'btn-secondary' : 'btn-primary'}">
+                            <button class="${filme.favorito ? 'btn-secondary' : 'btn-primary'} btn-fav-detail-lista" data-index="${index}">
                                 <i class="${filme.favorito ? 'fas fa-star' : 'far fa-star'}"></i> 
                                 ${filme.favorito ? 'Remover Favorito' : 'Adicionar Favorito'}
                             </button>
-                            <button onclick="exibirListaCompleta()" class="btn-secondary">
+                            <button class="btn-secondary btn-back-detail-lista">
                                 <i class="fas fa-arrow-left"></i> Voltar
                             </button>
                         </div>
@@ -440,14 +473,22 @@ function mostrarDetalhesNaLista(index) {
             </div>
         </div>
     `;
+
+    lista.querySelector('.btn-edit-detail-lista').addEventListener('click', (e) => {
+        editarNaLista(parseInt(e.currentTarget.dataset.index));
+    });
+    lista.querySelector('.btn-delete-detail-lista').addEventListener('click', (e) => {
+        excluirNaLista(parseInt(e.currentTarget.dataset.index));
+    });
+    lista.querySelector('.btn-fav-detail-lista').addEventListener('click', (e) => {
+        alternarFavoritoNaLista(parseInt(e.currentTarget.dataset.index));
+    });
+    lista.querySelector('.btn-back-detail-lista').addEventListener('click', exibirListaCompleta);
 }
 
 function editarNaLista(index) {
     const filme = catalogo[index];
-    const modal = document.getElementById('modalEdicao');
     
-    // Criar modal de edição dinâmico (similar ao do script.js)
-    // Por brevidade, usaremos um prompt simples
     const novaNota = prompt(`Editar nota para "${filme.title}" (0-10):`, filme.rating);
     
     if (novaNota !== null) {
@@ -1018,11 +1059,6 @@ style.textContent = `
         display: flex;
         align-items: center;
         gap: 10px;
-    }
-    
-    .summary-stats {
-        display: flex;
-        gap: 15px;
     }
     
     .stat-badge {

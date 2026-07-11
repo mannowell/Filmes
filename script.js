@@ -1,5 +1,5 @@
 // script.js
-const API_KEY = '72ecdc0034e00fd6ba323913c7823084';
+const API_KEY = localStorage.getItem('tmdb_api_key') || '';
 const API_BASE = 'https://api.themoviedb.org/3';
 const IMG_BASE = 'https://image.tmdb.org/t/p/w500';
 
@@ -11,6 +11,16 @@ let pesquisaAtiva = false;
 let cacheBusca = {};
 let cacheDetalhes = {};
 
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
     atualizarEstatisticas();
@@ -18,51 +28,48 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function initApp() {
-    // Carregar estado salvo
+    if (!API_KEY) {
+        const key = prompt('Insira sua chave de API do TMDB (obtida em themoviedb.org):');
+        if (key && key.trim()) {
+            localStorage.setItem('tmdb_api_key', key.trim());
+            location.reload();
+        } else {
+            mostrarToast('Chave de API necessária para buscar filmes.', 'error');
+            return;
+        }
+    }
+    
     carregarEstado();
-    
-    // Configurar event listeners
     configurarEventListeners();
-    
-    // Carregar categorias
     carregarCategorias();
-    
-    // Exibir todos os filmes inicialmente
     mostrarTodosFilmes();
-    
-    // Configurar gêneros populares
     configurarGenerosPopulares();
-    
-    // Atualizar estatísticas rápidas
     atualizarQuickStats();
 }
 
 function carregarEstado() {
-    // Carregar view preference
     const viewPref = localStorage.getItem('viewPreference') || 'grid';
-    document.querySelector(`.view-btn[data-view="${viewPref}"]`)?.classList.add('active');
-    document.querySelector(`.view-btn[data-view="${viewPref !== 'grid' ? 'grid' : 'list'}"]`)?.classList.remove('active');
     
-    // Aplicar view
+    document.querySelectorAll('.view-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewPref);
+    });
+    
     aplicarView(viewPref);
 }
 
 function configurarEventListeners() {
-    // Busca
-    document.getElementById('buscar').addEventListener('click', buscarNaAPI);
-    document.getElementById('busca').addEventListener('keypress', (e) => {
+    document.getElementById('buscar')?.addEventListener('click', buscarNaAPI);
+    document.getElementById('busca')?.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') buscarNaAPI();
     });
     
-    // Sugestões de busca
-    document.getElementById('busca').addEventListener('input', (e) => {
+    document.getElementById('busca')?.addEventListener('input', (e) => {
         mostrarSugestoes(e.target.value);
     });
     
-    // Filtros
-    document.getElementById('mostrarTodos').addEventListener('click', () => mostrarTodosFilmes());
-    document.getElementById('ordenar').addEventListener('change', ordenarFilmes);
-    document.getElementById('buscaCategoria').addEventListener('input', filtrarCategorias);
+    document.getElementById('mostrarTodos')?.addEventListener('click', () => mostrarTodosFilmes());
+    document.getElementById('ordenar')?.addEventListener('change', ordenarFilmes);
+    document.getElementById('buscaCategoria')?.addEventListener('input', filtrarCategorias);
     
     // View options
     document.querySelectorAll('.view-btn').forEach(btn => {
@@ -163,11 +170,13 @@ async function buscarNaAPI() {
                 <i class="fas fa-exclamation-circle fa-3x"></i>
                 <h3>Erro na Busca</h3>
                 <p>Não foi possível conectar ao servidor. Verifique sua conexão.</p>
-                <button onclick="buscarNaAPI()" class="btn-search">
+                <button class="btn-search btn-retry-search">
                     <i class="fas fa-redo"></i> Tentar Novamente
                 </button>
             </div>
         `;
+        
+        resultadosLista.querySelector('.btn-retry-search').addEventListener('click', buscarNaAPI);
         
         buscaResultados.style.display = 'block';
     } finally {
@@ -208,7 +217,7 @@ async function mostrarSugestoes(termo) {
         
         exibirSugestoes(sugestoes);
     } catch (error) {
-        // Silenciar erros em sugestões
+        console.warn('Erro ao buscar sugestões:', error);
     }
 }
 
@@ -220,12 +229,20 @@ function exibirSugestoes(sugestoes) {
         return;
     }
     
-    suggestionsContainer.innerHTML = sugestoes.map(filme => `
-        <div class="suggestion-item" onclick="selecionarSugestao('${filme.title}')">
-            <i class="fas fa-film"></i>
-            <span>${filme.title} (${filme.release_date ? filme.release_date.substring(0,4) : 'N/A'})</span>
-        </div>
-    `).join('');
+    suggestionsContainer.innerHTML = sugestoes.map(filme => {
+        const safeTitle = escapeHtml(filme.title);
+        const year = filme.release_date ? filme.release_date.substring(0,4) : 'N/A';
+        return `
+            <div class="suggestion-item" data-title="${safeTitle}">
+                <i class="fas fa-film"></i>
+                <span>${safeTitle} (${escapeHtml(year)})</span>
+            </div>
+        `;
+    }).join('');
+    
+    suggestionsContainer.querySelectorAll('.suggestion-item').forEach((item, i) => {
+        item.addEventListener('click', () => selecionarSugestao(sugestoes[i].title));
+    });
     
     suggestionsContainer.style.display = 'block';
 }
@@ -265,23 +282,26 @@ function exibirResultadosBusca(resultados) {
             item.innerHTML = `
                 <div class="result-card-image">
                     <img src="${filme.poster_path ? IMG_BASE + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                         alt="${filme.title}"
+                         alt="${escapeHtml(filme.title)}"
                          onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
-                    <div class="result-rating ${getClasseNota(filme.vote_average)}">${nota}</div>
+                    <div class="result-rating ${getClasseNota(filme.vote_average)}">${escapeHtml(nota)}</div>
                 </div>
                 <div class="result-card-content">
-                    <h4>${filme.title} <span class="year">(${ano})</span></h4>
-                    <div class="result-overview">${sinopse}</div>
+                    <h4>${escapeHtml(filme.title)} <span class="year">(${escapeHtml(ano)})</span></h4>
+                    <div class="result-overview">${escapeHtml(sinopse)}</div>
                     <div class="result-actions">
-                        <button onclick="mostrarDetalhesFilme(${filme.id})" class="btn-details">
+                        <button class="btn-details btn-detail-action" data-id="${filme.id}">
                             <i class="fas fa-info-circle"></i> Detalhes
                         </button>
-                        <button onclick="adicionarFilmeAPI(${filme.id})" class="btn-add">
+                        <button class="btn-add btn-add-action" data-id="${filme.id}">
                             <i class="fas fa-plus"></i> Adicionar
                         </button>
                     </div>
                 </div>
             `;
+            
+            item.querySelector('.btn-detail-action').addEventListener('click', () => mostrarDetalhesFilme(filme.id));
+            item.querySelector('.btn-add-action').addEventListener('click', () => adicionarFilmeAPI(filme.id));
             
             resultadosLista.appendChild(item);
         });
@@ -401,11 +421,12 @@ async function mostrarDetalhesFilme(movieId) {
                 <i class="fas fa-exclamation-circle fa-3x"></i>
                 <h3>Erro ao carregar detalhes</h3>
                 <p>Não foi possível carregar as informações do filme.</p>
-                <button onclick="voltarParaLista()" class="btn-secondary">
+                <button class="btn-secondary btn-back-error">
                     <i class="fas fa-arrow-left"></i> Voltar
                 </button>
             </div>
         `;
+        infoFilme.querySelector('.btn-back-error').addEventListener('click', voltarParaLista);
     }
 }
 
@@ -421,25 +442,25 @@ function exibirDetalhesFilme(filme, creditos) {
     infoFilme.innerHTML = `
         <div class="movie-details-content">
             <div class="details-header">
-                <h2>${filme.title}</h2>
+                <h2>${escapeHtml(filme.title)}</h2>
                 <div class="details-meta">
-                    <span class="movie-rating ${notaClasse}">${nota}</span>
-                    <span class="movie-year">${filme.release_date ? filme.release_date.substring(0,4) : 'N/A'}</span>
-                    <span class="movie-duration">${filme.runtime ? filme.runtime + ' min' : 'N/A'}</span>
+                    <span class="movie-rating ${notaClasse}">${escapeHtml(nota)}</span>
+                    <span class="movie-year">${escapeHtml(filme.release_date ? filme.release_date.substring(0,4) : 'N/A')}</span>
+                    <span class="movie-duration">${filme.runtime ? escapeHtml(filme.runtime + ' min') : 'N/A'}</span>
                 </div>
             </div>
             
             <div class="details-body">
                 <div class="details-poster">
                     <img src="${filme.poster_path ? IMG_BASE + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                         alt="${filme.title}"
+                         alt="${escapeHtml(filme.title)}"
                          onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
                 </div>
                 
                 <div class="details-info">
                     <div class="details-section">
                         <h3><i class="fas fa-align-left"></i> Sinopse</h3>
-                        <p class="synopsis">${filme.overview || 'Sinopse não disponível.'}</p>
+                        <p class="synopsis">${escapeHtml(filme.overview) || 'Sinopse não disponível.'}</p>
                     </div>
                     
                     <div class="details-grid">
@@ -447,41 +468,41 @@ function exibirDetalhesFilme(filme, creditos) {
                             <i class="fas fa-calendar-alt"></i>
                             <div>
                                 <strong>Lançamento</strong>
-                                <span>${filme.release_date || 'N/A'}</span>
+                                <span>${escapeHtml(filme.release_date) || 'N/A'}</span>
                             </div>
                         </div>
                         <div class="detail-item">
                             <i class="fas fa-film"></i>
                             <div>
                                 <strong>Gêneros</strong>
-                                <span>${generos}</span>
+                                <span>${escapeHtml(generos)}</span>
                             </div>
                         </div>
                         <div class="detail-item">
                             <i class="fas fa-user-tie"></i>
                             <div>
                                 <strong>Diretor</strong>
-                                <span>${diretor}</span>
+                                <span>${escapeHtml(diretor)}</span>
                             </div>
                         </div>
                         <div class="detail-item">
                             <i class="fas fa-users"></i>
                             <div>
                                 <strong>Elenco</strong>
-                                <span class="truncate">${elencoPrincipal}</span>
+                                <span class="truncate">${escapeHtml(elencoPrincipal)}</span>
                             </div>
                         </div>
                     </div>
                     
                     <div class="details-tags">
-                        ${filme.genres?.map(g => `<span class="detail-tag">${g.name}</span>`).join('') || ''}
+                        ${filme.genres?.map(g => `<span class="detail-tag">${escapeHtml(g.name)}</span>`).join('') || ''}
                     </div>
                     
                     <div class="details-actions">
-                        <button onclick="adicionarFilmeAPI(${filme.id})" class="btn-primary">
+                        <button class="btn-primary btn-add-detail" data-id="${filme.id}">
                             <i class="fas fa-plus"></i> Adicionar à Lista
                         </button>
-                        <button onclick="voltarParaLista()" class="btn-secondary">
+                        <button class="btn-secondary btn-back-detail">
                             <i class="fas fa-arrow-left"></i> Voltar
                         </button>
                         <a href="https://www.themoviedb.org/movie/${filme.id}" target="_blank" class="btn-external">
@@ -492,6 +513,9 @@ function exibirDetalhesFilme(filme, creditos) {
             </div>
         </div>
     `;
+
+    infoFilme.querySelector('.btn-add-detail').addEventListener('click', () => adicionarFilmeAPI(filme.id));
+    infoFilme.querySelector('.btn-back-detail').addEventListener('click', voltarParaLista);
 }
 
 async function adicionarFilmeAPI(movieId) {
@@ -515,7 +539,8 @@ async function adicionarFilmeAPI(movieId) {
             overview: filme.overview || '',
             release_date: filme.release_date || '',
             dataAdicao: new Date().toLocaleDateString('pt-BR'),
-            tmdb_id: filme.id
+            tmdb_id: filme.id,
+            favorito: false
         };
         
         adicionarFilme(dadosFilme);
@@ -644,11 +669,11 @@ function exibirFilmes(filmes) {
             <div class="movie-card-inner">
                 <div class="movie-poster-container">
                     <img src="${filme.poster_path ? IMG_BASE + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                         class="movie-poster" alt="${filme.title}"
+                         class="movie-poster" alt="${escapeHtml(filme.title)}"
                          onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
-                    <div class="movie-rating-badge ${notaClasse}">${nota}</div>
+                    <div class="movie-rating-badge ${notaClasse}">${escapeHtml(nota)}</div>
                     <div class="movie-overlay">
-                        <button class="btn-quick-view" onclick="mostrarDetalhesDoCatalogo(${index})">
+                        <button class="btn-quick-view btn-quick-action" data-index="${index}">
                             <i class="fas fa-eye"></i>
                         </button>
                     </div>
@@ -656,33 +681,38 @@ function exibirFilmes(filmes) {
                 
                 <div class="movie-info">
                     <div class="movie-header">
-                        <h3 class="movie-title" title="${filme.title}">${filme.title}</h3>
+                        <h3 class="movie-title" title="${escapeHtml(filme.title)}">${escapeHtml(filme.title)}</h3>
                         <div class="movie-meta">
                             <span class="movie-category">
-                                <i class="fas fa-tag"></i> ${categoriaPrincipal}
+                                <i class="fas fa-tag"></i> ${escapeHtml(categoriaPrincipal)}
                             </span>
                             <span class="movie-date">
-                                <i class="fas fa-calendar-plus"></i> ${dataAdicao}
+                                <i class="fas fa-calendar-plus"></i> ${escapeHtml(dataAdicao)}
                             </span>
                         </div>
                     </div>
                     
                     <div class="movie-footer">
                         <div class="movie-actions">
-                            <button class="action-btn edit-btn" onclick="editarFilme(${index})" title="Editar">
+                            <button class="action-btn edit-btn btn-edit-action" data-index="${index}" title="Editar">
                                 <i class="fas fa-edit"></i>
                             </button>
-                            <button class="action-btn delete-btn" onclick="excluirFilme(${index})" title="Remover">
+                            <button class="action-btn delete-btn btn-delete-action" data-index="${index}" title="Remover">
                                 <i class="fas fa-trash"></i>
                             </button>
-                            <button class="action-btn favorite-btn" onclick="alternarFavorito(${index})" title="Favorito">
-                                <i class="fas fa-star"></i>
+                            <button class="action-btn favorite-btn ${filme.favorito ? 'active' : ''} btn-fav-action" data-index="${index}" title="Favorito">
+                                <i class="${filme.favorito ? 'fas fa-star' : 'far fa-star'}"></i>
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
         `;
+        
+        card.querySelector('.btn-quick-action').addEventListener('click', () => mostrarDetalhesDoCatalogo(index));
+        card.querySelector('.btn-edit-action').addEventListener('click', () => editarFilme(index));
+        card.querySelector('.btn-delete-action').addEventListener('click', () => excluirFilme(index));
+        card.querySelector('.btn-fav-action').addEventListener('click', () => alternarFavorito(index));
         
         lista.appendChild(card);
     });
@@ -704,10 +734,9 @@ function aplicarView(view) {
     }
 }
 
-function mostrarDetalhesDoCatalogo(filme, index) {
-    if (typeof filme === 'number') {
-        filme = catalogo[filme];
-    }
+function mostrarDetalhesDoCatalogo(index) {
+    const filme = catalogo[index];
+    if (!filme) return;
     
     const infoFilme = document.getElementById('infoFilme');
     const lista = document.getElementById('lista');
@@ -721,11 +750,11 @@ function mostrarDetalhesDoCatalogo(filme, index) {
     infoFilme.innerHTML = `
         <div class="movie-details-content">
             <div class="details-header">
-                <h2>${filme.title}</h2>
+                <h2>${escapeHtml(filme.title)}</h2>
                 <div class="details-meta">
-                    <span class="movie-rating ${notaClasse}">${nota}</span>
+                    <span class="movie-rating ${notaClasse}">${escapeHtml(nota)}</span>
                     <span class="movie-date">
-                        <i class="fas fa-calendar-plus"></i> ${filme.dataAdicao || 'N/A'}
+                        <i class="fas fa-calendar-plus"></i> ${escapeHtml(filme.dataAdicao || 'N/A')}
                     </span>
                 </div>
             </div>
@@ -733,14 +762,14 @@ function mostrarDetalhesDoCatalogo(filme, index) {
             <div class="details-body">
                 <div class="details-poster">
                     <img src="${filme.poster_path ? IMG_BASE + filme.poster_path : 'https://via.placeholder.com/300x450?text=No+Image'}" 
-                         alt="${filme.title}"
+                         alt="${escapeHtml(filme.title)}"
                          onerror="this.src='https://via.placeholder.com/300x450?text=Imagem+Não+Disponível'">
                 </div>
                 
                 <div class="details-info">
                     <div class="details-section">
                         <h3><i class="fas fa-align-left"></i> Descrição</h3>
-                        <p class="synopsis">${filme.overview || 'Descrição não disponível.'}</p>
+                        <p class="synopsis">${escapeHtml(filme.overview) || 'Descrição não disponível.'}</p>
                     </div>
                     
                     <div class="details-grid">
@@ -748,32 +777,32 @@ function mostrarDetalhesDoCatalogo(filme, index) {
                             <i class="fas fa-tags"></i>
                             <div>
                                 <strong>Categorias</strong>
-                                <span>${filme.category || 'N/A'}</span>
+                                <span>${escapeHtml(filme.category) || 'N/A'}</span>
                             </div>
                         </div>
                         <div class="detail-item">
                             <i class="fas fa-calendar-alt"></i>
                             <div>
                                 <strong>Data de Lançamento</strong>
-                                <span>${filme.release_date || 'N/A'}</span>
+                                <span>${escapeHtml(filme.release_date) || 'N/A'}</span>
                             </div>
                         </div>
                     </div>
                     
                     <div class="details-tags">
                         ${filme.category?.split(',').map(cat => 
-                            `<span class="detail-tag">${cat.trim()}</span>`
+                            `<span class="detail-tag">${escapeHtml(cat.trim())}</span>`
                         ).join('') || ''}
                     </div>
                     
                     <div class="details-actions">
-                        <button onclick="editarFilme(${typeof index === 'number' ? index : catalogo.indexOf(filme)})" class="btn-primary">
+                        <button class="btn-primary btn-edit-catalog" data-index="${index}">
                             <i class="fas fa-edit"></i> Editar
                         </button>
-                        <button onclick="excluirFilme(${typeof index === 'number' ? index : catalogo.indexOf(filme)})" class="btn-secondary">
+                        <button class="btn-secondary btn-delete-catalog" data-index="${index}">
                             <i class="fas fa-trash"></i> Remover
                         </button>
-                        <button onclick="voltarParaLista()" class="btn-secondary">
+                        <button class="btn-secondary btn-back-catalog">
                             <i class="fas fa-arrow-left"></i> Voltar
                         </button>
                     </div>
@@ -781,6 +810,10 @@ function mostrarDetalhesDoCatalogo(filme, index) {
             </div>
         </div>
     `;
+
+    infoFilme.querySelector('.btn-edit-catalog').addEventListener('click', () => editarFilme(index));
+    infoFilme.querySelector('.btn-delete-catalog').addEventListener('click', () => excluirFilme(index));
+    infoFilme.querySelector('.btn-back-catalog').addEventListener('click', voltarParaLista);
 }
 
 function voltarParaLista() {
@@ -832,7 +865,7 @@ function editarFilme(index) {
                      class="edit-poster"
                      onerror="this.src='https://via.placeholder.com/100x150?text=Imagem+Não+Disponível'">
                 <div class="edit-title">
-                    <h4>${filme.title}</h4>
+                    <h4>${escapeHtml(filme.title)}</h4>
                     <p class="edit-subtitle">Editar informações</p>
                 </div>
             </div>
@@ -843,9 +876,9 @@ function editarFilme(index) {
                 </label>
                 <div class="rating-input-container">
                     <input type="range" id="novaNotaRange" class="rating-slider" 
-                           min="0" max="10" step="0.5" value="${filme.rating}">
+                           min="0" max="10" step="0.5" value="${escapeHtml(String(filme.rating))}">
                     <input type="number" id="novaNota" class="rating-input" 
-                           min="0" max="10" step="0.1" value="${filme.rating}" required>
+                           min="0" max="10" step="0.1" value="${escapeHtml(String(filme.rating))}" required>
                     <span class="rating-preview ${getClasseNota(filme.rating)}">${parseFloat(filme.rating).toFixed(1)}</span>
                 </div>
                 <div class="rating-labels">
@@ -858,7 +891,7 @@ function editarFilme(index) {
                     <i class="fas fa-tags"></i> Categorias
                 </label>
                 <input type="text" id="novasCategorias" class="rating-input" 
-                       value="${filme.category}" placeholder="Separadas por vírgula">
+                       value="${escapeHtml(filme.category)}" placeholder="Separadas por vírgula">
                 <div class="category-suggestions">
                     <small>Exemplo: Ação, Drama, Ficção Científica</small>
                 </div>
@@ -869,14 +902,14 @@ function editarFilme(index) {
                     <i class="fas fa-align-left"></i> Descrição
                 </label>
                 <textarea id="novaDescricao" class="desc-input" 
-                          placeholder="Adicione uma descrição...">${filme.overview || ''}</textarea>
+                          placeholder="Adicione uma descrição...">${escapeHtml(filme.overview || '')}</textarea>
             </div>
             
             <div class="form-actions">
-                <button onclick="salvarEdicao(${index})" class="btn-save">
+                <button class="btn-save btn-save-edit" data-index="${index}">
                     <i class="fas fa-save"></i> Salvar Alterações
                 </button>
-                <button onclick="fecharModal()" class="btn-cancel">
+                <button class="btn-cancel btn-cancel-edit">
                     <i class="fas fa-times"></i> Cancelar
                 </button>
             </div>
@@ -901,6 +934,9 @@ function editarFilme(index) {
         preview.textContent = parseFloat(valor).toFixed(1);
         preview.className = `rating-preview ${getClasseNota(valor)}`;
     });
+    
+    modal.querySelector('.btn-save-edit').addEventListener('click', () => salvarEdicao(index));
+    modal.querySelector('.btn-cancel-edit').addEventListener('click', fecharModal);
     
     modal.style.display = 'flex';
 }
@@ -1056,6 +1092,10 @@ function getClasseNota(nota) {
 
 function fecharModal() {
     document.getElementById('modalEdicao').style.display = 'none';
+}
+
+function fecharModais() {
+    document.getElementById('modalEdicao').style.display = 'none';
     document.getElementById('modalConfirmacao').style.display = 'none';
 }
 
@@ -1069,7 +1109,7 @@ function showConfirmation(titulo, mensagem, callback) {
     const confirmBtn = document.getElementById('confirmOk');
     confirmBtn.onclick = () => {
         callback();
-        fecharModal();
+        fecharModais();
     };
     
     modal.style.display = 'flex';
@@ -1133,6 +1173,6 @@ window.addEventListener('click', (e) => {
         fecharModal();
     }
     if (e.target === confirmModal) {
-        fecharModal();
+        confirmModal.style.display = 'none';
     }
 });
