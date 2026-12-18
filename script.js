@@ -11,15 +11,6 @@ let pesquisaAtiva = false;
 let cacheBusca = {};
 let cacheDetalhes = {};
 
-function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
 
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
@@ -27,16 +18,31 @@ document.addEventListener('DOMContentLoaded', () => {
     atualizarContadorLista();
 });
 
-function initApp() {
-    if (!API_KEY) {
+function mostrarAvisoSemChave() {
+    if (document.getElementById('avisoSemChave')) return;
+    const aviso = document.createElement('div');
+    aviso.id = 'avisoSemChave';
+    aviso.className = 'error-state';
+    aviso.innerHTML = '<h3>Sem chave de API do TMDB</h3>' +
+        '<p>A busca de filmes está indisponível: é preciso uma chave gratuita do TMDB ' +
+        '(themoviedb.org/settings/api). A sua lista pessoal continua a funcionar neste dispositivo. ' +
+        'Nenhum filme é inventado sem a API.</p>' +
+        '<button class="btn-search" id="btnInserirChave">Inserir chave</button>';
+    const container = document.querySelector('.container');
+    if (container) container.prepend(aviso);
+    const btn = document.getElementById('btnInserirChave');
+    if (btn) btn.addEventListener('click', () => {
         const key = prompt('Insira sua chave de API do TMDB (obtida em themoviedb.org):');
         if (key && key.trim()) {
             localStorage.setItem('tmdb_api_key', key.trim());
             location.reload();
-        } else {
-            mostrarToast('Chave de API necessária para buscar filmes.', 'error');
-            return;
         }
+    });
+}
+
+function initApp() {
+    if (!API_KEY) {
+        mostrarAvisoSemChave();
     }
     
     carregarEstado();
@@ -112,6 +118,7 @@ function configurarGenerosPopulares() {
 }
 
 async function buscarNaAPI() {
+    if (!API_KEY) { mostrarAvisoSemChave(); mostrarToast('Sem chave de API do TMDB: busca indisponível.', 'error'); return; }
     const busca = document.getElementById('busca').value.trim();
     const buscarBtn = document.getElementById('buscar');
     const loadingSpinner = document.getElementById('buscarLoading');
@@ -1082,13 +1089,6 @@ function atualizarQuickStats() {
     `;
 }
 
-function getClasseNota(nota) {
-    nota = parseFloat(nota);
-    if (nota >= 8) return 'rating-excellent';
-    if (nota >= 6) return 'rating-good';
-    if (nota >= 4) return 'rating-average';
-    return 'rating-poor';
-}
 
 function fecharModal() {
     document.getElementById('modalEdicao').style.display = 'none';
