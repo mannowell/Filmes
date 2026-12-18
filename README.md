@@ -1,6 +1,5 @@
 # Filmes
 
-[![Build](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/mannowell/Filmes)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![Version](https://img.shields.io/badge/version-1.0.0-orange)](https://github.com/mannowell/Filmes/releases)
 [![HTML](https://img.shields.io/badge/HTML5-E34F26?logo=html5)](https://developer.mozilla.org/pt-BR/docs/Web/HTML)
@@ -88,9 +87,15 @@ Obtenha uma chave gratuita em [themoviedb.org/settings/api](https://www.themovie
 Filmes/
 ├── index.html                 # Página principal do catálogo
 ├── lista.html                 # Página da lista pessoal
-├── script.js                  # Lógica do catálogo e busca
+├── script.js                  # Lógica do catálogo e busca TMDB
 ├── lista.js                   # Lógica da lista pessoal
+├── utils.js                   # Funções puras partilhadas (testáveis)
 ├── styles.css                 # Estilos CSS
+├── manifest.webmanifest       # PWA instalável
+├── sw.js                      # Service worker (só app shell)
+├── scripts/generate-icons.py  # Ícones PWA gerados por código
+├── tests/utils.test.mjs       # Testes (node --test)
+├── LICENSE                    # MIT
 └── README.md
 ```
 
@@ -149,3 +154,18 @@ Este projeto utiliza a [API do TMDB](https://developer.themoviedb.org/reference/
 ## 📄 Licença
 
 Este projeto está sob a licença MIT. Veja o arquivo [LICENSE](./LICENSE) para mais detalhes.
+
+
+---
+
+## 📱 PWA e chave TMDB (estado honesto)
+
+- Instalável como app (manifest + service worker). O service worker guarda
+  apenas os ficheiros próprios (app shell); respostas da API TMDB e imagens
+  de terceiros **nunca** são cacheadas.
+- Sem chave de API do TMDB, a busca fica indisponível e a app mostra esse
+  aviso na página — nenhum filme ou resultado é inventado. A lista pessoal
+  guardada no dispositivo continua a funcionar.
+- A chave é do utilizador, fica só no `localStorage` do navegador e nunca
+  vai para o repositório.
+- Testes das funções puras: `node --test tests/utils.test.mjs`.

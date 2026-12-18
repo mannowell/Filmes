@@ -4,15 +4,6 @@ let catalogoBackup = JSON.parse(localStorage.getItem('catalogoBackup')) || [];
 let filtroAtivo = null;
 let filtroNota = { min: 0, max: 10 };
 
-function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
 
 document.addEventListener('DOMContentLoaded', () => {
     initLista();
@@ -263,13 +254,6 @@ function aplicarView(view) {
     }
 }
 
-function getClasseNota(nota) {
-    nota = parseFloat(nota);
-    if (nota >= 8) return 'rating-excellent';
-    if (nota >= 6) return 'rating-good';
-    if (nota >= 4) return 'rating-average';
-    return 'rating-poor';
-}
 
 function gerarFiltrosCategoria() {
     const filtrosContainer = document.getElementById('filtrosCategoria');
